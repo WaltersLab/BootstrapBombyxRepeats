@@ -217,6 +217,26 @@ build_block_data <- function(
     stringsAsFactors = FALSE
   )
 
+  seq_levels <- names(chr_lengths)
+
+  if (is.null(chromosome_map)) {
+    chromosome_levels <- seq_levels
+  } else {
+    chromosome_levels <- as.character(
+      chromosome_map[seq_levels]
+    )
+  }
+
+  block_summary$seqname <- factor(
+    block_summary$seqname,
+    levels = seq_levels
+  )
+
+  block_summary$chromosome <- factor(
+    block_summary$chromosome,
+    levels = chromosome_levels
+  )
+
   block_summary$repeat_bp <- 0L
 
 
@@ -279,6 +299,7 @@ build_block_data <- function(
       data = overlap_table,
       FUN = sum
     )
+
 
 
     ## Add block metadata.
@@ -482,6 +503,22 @@ build_block_data <- function(
     rbind,
     observed_list
   )
+
+  observed$seqname <- factor(
+    observed$seqname,
+    levels = seq_levels
+  )
+
+  observed$chromosome <- factor(
+    observed$chromosome,
+    levels = chromosome_levels
+  )
+
+  observed <- observed[
+    order(observed$seqname),
+    ,
+    drop = FALSE
+  ]
 
   rownames(observed) <- NULL
 
