@@ -59,6 +59,7 @@
 #'   `S4Vectors::metadata()` under `overlap_resolution` and
 #'   `overlap_resolution_by_chromosome`.
 #'
+#' @import XVector
 #' @export
 resolve_repeat_overlaps <- function(
     repeats,

@@ -9,10 +9,12 @@ Config/roxygen2/version: 8.1.0
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports: 
+    BiocGenerics,
     GenomeInfoDb,
     GenomicRanges,
     IRanges,
-    S4Vectors
+    S4Vectors,
+    XVector
 Suggests: 
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
