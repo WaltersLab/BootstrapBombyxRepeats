@@ -2,6 +2,7 @@
 
 export(bootstrap_block_draws)
 export(bootstrap_fraction)
+export(bootstrap_richness)
 export(build_block_data)
 export(make_blocks)
 export(read_repeatmasker_gff)
