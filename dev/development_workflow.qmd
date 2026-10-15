@@ -1,0 +1,314 @@
+---
+title: "Bootstrap Bomby Repeats: Development"
+author: James R. Walters
+date: today
+format: html
+embed-resources: true
+toc: true
+number-sections: true
+---
+
+# Libraries
+```{r}
+devtools::load_all("..")
+library(kableExtra)
+library(ggplot2)
+```
+
+
+# Import Data
+
+Full path to data.
+
+```{r}
+realDataPath <- "/Users/j036w617/Library/CloudStorage/OneDrive-UniversityofKansas/Martina_Walters_Projects/LepW_piRNA_Grant/2026_Submission_Lep-piRNA_NSF/piRNA_clusters_data/Bombyx/"
+```
+
+# Import GFF
+
+
+```{r}
+bmRepSamp <- read_repeatmasker_gff(gff_file = "../../p50T_RepMask_10kSample.gff")
+bmRepeats <- read_repeatmasker_gff(gff_file = paste0(realDataPath,"p50T_RepeatMasker.out.gff"))
+```
+
+
+
+# Import other data
+
+```{r}
+bmChroms <- read.delim(file = paste0(realDataPath, "Contigs_chromosomes_lengths.tsv"))
+
+# create a look-up vector with `Chr` values and Accession names
+lookupVec <- setNames(nm = bmChroms$contig ,
+                      object = paste0("Chr",bmChroms$chromosome) )
+
+# Also create a chrom-lengths vector for use with functions
+bmChrLengths <- setNames(object = bmChroms$length ,
+                         nm = paste0("Chr",bmChroms$chromosome) )
+
+
+# now rename the sequences with appropriate BioC command, 
+# which updates seqlevels metadata in GRanges object
+
+bmRepSamp <- GenomeInfoDb::renameSeqlevels(bmRepSamp, lookupVec)
+bmRepeats <- GenomeInfoDb::renameSeqlevels(bmRepeats, lookupVec)
+
+
+repType <- read.delim(file = "../../repeat_classes.tsv",
+                      col.names = c("repeat_family", "repeat_class", "subclass"))
+
+# parsing of the library fasta resulted in some extra white-spaces.
+repType$repeat_family <- trimws(repType$repeat_family)
+repType$repeat_class <- trimws(repType$repeat_class)
+repType$subclass <- trimws(repType$subclass)
+repType$repeat_class[repType$repeat_class == "PLE"] <- "Penelope"
+repType$repeat_class[repType$repeat_class == "RC"] <- "Helitron"
+#table(repType)
+
+nrow(repType)
+```
+
+## Parsing Repeat Type
+
+
+I think Martina updated the naming scheme of the library after repeat masking. So to map repeat family to type, I need to replace the “origin” prefix.
+
+```{r}
+fixRep <- repType$repeat_family
+fixRep <- sub(pattern = "p50ma" , replacement ="GCF" , x = fixRep)
+fixRep <- sub(pattern = "p50T" , replacement ="GCA" , x = fixRep)
+fixRep <- sub(pattern = "Sakado" , replacement ="mandarina" , x = fixRep)
+fixRep <- sub(pattern = "Dazao_" , replacement ="" , x = fixRep)
+
+repType$repeat_family <- fixRep
+
+# head(sort(table(fixRep), decreasing = T ))
+```
+
+
+
+# Resolve overlaps
+
+## Sample Data
+
+The masking annotations have overlaps. I have developed a function that reduces overlaps to non-redundant set.
+
+```{r}
+bmSampResolved <- resolve_repeat_overlaps(repeats = bmRepSamp,
+                                          mc.cores = 4)
+```
+
+This function also produces a summary of results in the metadata.
+
+```{r}
+repeatResSummarySamp <- S4Vectors::metadata(bmSampResolved)
+names(repeatResSummarySamp)
+
+repeatResSummarySamp$overlap_resolution
+
+repeatResSummarySamp$overlap_resolution_settings
+
+
+kbl(repeatResSummarySamp$overlap_resolution_by_chromosome) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+```
+
+## Whole Genome Data
+
+
+
+```{r}
+bmGFFtmp <- "Bmori_Repeats_GRanges_Resolved.Rdata"
+
+if (file.exists(bmGFFtmp)) { 
+  load(bmGFFtmp) 
+} else  {
+  bmSysTime <- system.time(
+    bmResolved <- resolve_repeat_overlaps(
+      repeats = bmRepeats,
+      score_col = "score",
+      family_col = "repeat_family",
+      mc.cores = 4,
+      verbose = TRUE
+    )
+  )
+  save(bmSysTime, bmResolved, file = bmGFFtmp)
+}
+
+print(bmSysTime)
+```
+Output message from initial run of `resolve_repeat_overlaps()` on `bmRepeats`.
+
+```
+Resolving 29 chromosomes using 4 cores.
+Overlap resolution complete.
+1108164 original annotations -> 1063127 non-overlapping output fragments.
+46531 original annotations were completely removed.
+33,299,718 bp of redundant overlapping annotation were resolved.
+Final unique repeat coverage: 232,831,772 bp.
+```
+
+```{r}
+bmResolvedSummary <- S4Vectors::metadata(bmResolved)
+
+
+bmResolvedSummary$overlap_resolution
+
+kbl(bmResolvedSummary$overlap_resolution_by_chromosome) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+```
+
+# Build Block Data
+
+We will build the data structure that breaks the repeat annotations in each 100kb segments for each
+
+```{r}
+bmBlocks <- build_block_data(repeats = bmResolved,
+                             chr_lengths = bmChrLengths,
+                             chromosome_map = NULL,
+                             assembly = "p50T",
+                             target_width = 100000,
+                             family_col = "repeat_family",
+                             repeat_classes = repType)
+```
+
+
+Assign ZWA status to `observed`.
+
+```{r}
+bmBlocks$observed$zwa <- "A"
+bmBlocks$observed$zwa[ bmBlocks$observed$chromosome == "Chr1"] <- "Z"
+bmBlocks$observed$zwa[ bmBlocks$observed$chromosome == "ChrW"] <- "W"
+bmBlocks$observed$zwa <- factor(bmBlocks$observed$zwa, levels = c("W","Z","A"))
+                              
+```
+
+
+### Observed Bm table
+
+```{r}
+kbl(bmBlocks$observed) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+```
+
+### Block Summary
+
+```{r}
+kbl(head(bmBlocks$block_summary, 300)) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+```
+
+
+## Basic Plots
+
+### Percent repeat by Chromosome
+```{r}
+ggplot(data = bmBlocks$observed, aes(x = chromosome, y = repeat_percent)) +
+  geom_bar( stat = "identity", fill = "blue")
+```
+
+### Fraction repeat by ZWA
+
+```{r}
+bmPercent <- bmBlocks$observed |> dplyr::group_by(zwa) |> 
+  dplyr::summarize(total_bp = sum(chromosome_bp),
+            repeat_bp = sum(repeat_bp),
+            repeat_frxn = repeat_bp/total_bp
+            )
+
+ggplot(data = bmPercent, aes(x = zwa, y = repeat_frxn)) +
+  geom_bar( stat = "identity", fill = "green4")
+```
+
+
+```{r}
+bmBlocks$block_family <- bmBlocks$block_family |>
+  dplyr::mutate(
+    zwa = dplyr::case_when(
+      chromosome == "ChrW" ~ "W",
+      chromosome == "Chr1" ~ "Z",
+      TRUE ~ "A"
+    ),
+    zwa = factor(zwa, levels = c("W", "Z", "A"))
+  )
+```
+
+
+```{r}
+bmByType <- bmBlocks$block_family |> dplyr::group_by(chromosome, repeat_class) |> 
+  dplyr::summarize(repeat_frxn = sum(overlap_bp/block_bp) ) 
+```
+
+
+
+```{r}
+## Repeat bp by chromosome type and repeat class
+class_bp <- bmBlocks$block_family |>
+  dplyr::group_by(zwa, repeat_class) |>
+  dplyr::summarize(
+    repeat_bp = sum(overlap_bp),
+    .groups = "drop"
+  )
+
+## Total physical sequence represented by each chromosome type
+chr_bp <- bmBlocks$observed |>
+  dplyr::group_by(zwa) |>
+  dplyr::summarize(
+    chromosome_bp = sum(chromosome_bp),
+    .groups = "drop"
+  )
+
+## Combine numerator and denominator
+bmRepeatClass <- class_bp |>
+  dplyr::left_join(chr_bp, by = "zwa") |>
+  dplyr::mutate(
+    repeat_fraction = repeat_bp / chromosome_bp,
+    repeat_percent  = 100 * repeat_fraction
+  ) |> 
+  dplyr::filter(repeat_class != "snRNA" & repeat_class  != "tRNA") |> 
+  dplyr::mutate(repeat_class = relevel(factor(repeat_class) , "Satellite",  "Helitron" , "DNA", "SINE",  "LINE", "Penelope","LTR" ,  "Unknown"))
+  
+```
+
+```{r}
+Repeat_colors <- c(
+  Satellite = "#88CCEE",
+  Helitron = "#117733",
+  DNA = "#332288",
+  SINE = "#AA4499",
+  LINE = "#999933",
+  Penelope = "#6699CC",
+  LTR =  "#661100",
+  Unknown = "#888888"
+)
+```
+
+
+
+```{r}
+ggplot(
+  bmRepeatClass,
+  aes(
+    x = zwa,
+    y = repeat_fraction,
+    fill = repeat_class
+  )
+) +
+  geom_col() +
+  labs(
+    x = "Chromosome type",
+    y = "Fraction repetitive",
+    fill = "Repeat class"
+  ) +
+  scale_fill_manual (values = Repeat_colors)
+```
+
