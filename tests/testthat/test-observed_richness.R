@@ -6,6 +6,10 @@ make_observed_richness_test_data <- function() {
     chromosome = factor(
       c("Chr1", "Chr1", "Chr2", "Chr2"),
       levels = c("Chr1", "Chr2")
+    ),
+    block_bp = c(
+      100L, 100L,   # Chr1 total = 200
+      100L, 200L    # Chr2 total = 300
     )
   )
 
@@ -20,9 +24,9 @@ make_observed_richness_test_data <- function() {
   ##   block 22: C
   ##
   ## Therefore:
-  ##   Chr1 richness = 2 (A, B)
-  ##   Chr2 richness = 2 (A, C)
-  ##   Combined richness = 3 (A, B, C)
+  ##   Chr1 richness = 2 (A, B); block_bp = 200
+  ##   Chr2 richness = 2 (A, C); block_bp = 300
+  ##   Combined richness = 3 (A, B, C); block_bp = 500
 
   block_family <- data.frame(
     block_row = c(
@@ -55,6 +59,7 @@ test_that("observed_richness returns chromosome-level richness by default", {
       "assembly",
       "level",
       "group",
+      "block_bp",
       "richness"
     )
   )
@@ -69,6 +74,18 @@ test_that("observed_richness returns chromosome-level richness by default", {
   )
 
   expect_equal(nrow(out), 2L)
+
+  ## Chr1 contains blocks of 100 + 100 bp
+  expect_equal(
+    out$block_bp[out$group == "Chr1"],
+    200
+  )
+
+  ## Chr2 contains blocks of 100 + 200 bp
+  expect_equal(
+    out$block_bp[out$group == "Chr2"],
+    300
+  )
 
   expect_equal(
     out$richness[out$group == "Chr1"],
@@ -105,6 +122,13 @@ test_that("observed_richness counts shared families once within chromosome group
   expect_equal(
     levels(out$group),
     "A"
+  )
+
+  ## Total length is the sum of all blocks:
+  ## 100 + 100 + 100 + 200 = 500
+  expect_equal(
+    out$block_bp,
+    500
   )
 
   ## Families across both chromosomes are A, B, C.
@@ -262,6 +286,55 @@ test_that("observed_richness rejects missing family identifiers", {
     "may not contain missing"
   )
 })
+
+test_that("observed_richness requires block_bp in block_summary", {
+
+  x <- make_observed_richness_test_data()
+
+  x$block_summary$block_bp <- NULL
+
+  expect_error(
+    observed_richness(x),
+    "missing required columns"
+  )
+})
+
+test_that("observed_richness rejects nonnumeric block_bp", {
+
+  x <- make_observed_richness_test_data()
+
+  x$block_summary$block_bp <- as.character(
+    x$block_summary$block_bp
+  )
+
+  expect_error(
+    observed_richness(x),
+    "must be numeric"
+  )
+})
+
+test_that("observed_richness rejects missing or nonpositive block_bp", {
+
+  x <- make_observed_richness_test_data()
+
+  x$block_summary$block_bp[1] <- NA_real_
+
+  expect_error(
+    observed_richness(x),
+    "may not contain missing"
+  )
+
+  x <- make_observed_richness_test_data()
+
+  x$block_summary$block_bp[1] <- 0
+
+  expect_error(
+    observed_richness(x),
+    "must contain positive values"
+  )
+})
+
+
 
 
 

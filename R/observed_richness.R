@@ -14,6 +14,10 @@
 #' chromosomes are combined into the same group, a repeat family occurring on
 #' more than one chromosome is counted only once.
 #'
+#' The total genomic length represented by each analysis group is also
+#' returned as `block_bp`, calculated by summing the lengths of all blocks in
+#' that group.
+#'
 #' Unlike [bootstrap_richness()], this function does not apply an
 #' inclusion-probability correction. It operates on the complete observed block
 #' data and therefore reports the directly observed number of distinct repeat
@@ -22,7 +26,9 @@
 #' richness estimates.
 #'
 #' @param block_data A list returned by [build_block_data()]. It must contain
-#'   `block_summary` and `block_family` components.
+#'   `block_summary` and `block_family` components. The `block_summary`
+#'   component must contain `block_row`, `assembly`, `chromosome`, and
+#'   `block_bp`.
 #'
 #' @param chromosome_groups Optional named character vector assigning
 #'   chromosomes to analysis groups. Names must correspond to chromosome
@@ -48,6 +54,11 @@
 #'
 #'   \item{`group`}{
 #'   Chromosome identifier or supplied chromosome-group label.
+#'   }
+#'
+#'   \item{`block_bp`}{
+#'   Total number of base pairs represented by all genomic blocks in the
+#'   analysis group.
 #'   }
 #'
 #'   \item{`richness`}{
@@ -78,7 +89,8 @@ observed_richness <- function(block_data,
   required_summary <- c(
     "block_row",
     "assembly",
-    "chromosome"
+    "chromosome",
+    "block_bp"
   )
 
   missing_summary <- setdiff(
@@ -111,6 +123,18 @@ observed_richness <- function(block_data,
 
   if (anyNA(block_family[[family_col]])) {
     stop("Repeat-family identifiers may not contain missing values.")
+  }
+
+  if (!is.numeric(block_summary$block_bp)) {
+    stop("block_summary$block_bp must be numeric.")
+  }
+
+  if (anyNA(block_summary$block_bp)) {
+    stop("block_summary$block_bp may not contain missing values.")
+  }
+
+  if (any(block_summary$block_bp <= 0)) {
+    stop("block_summary$block_bp must contain positive values.")
   }
 
   ## ---- validate assembly ------------------------------------------------
@@ -201,6 +225,14 @@ observed_richness <- function(block_data,
     unname(chromosome_groups)
   )
 
+  ## ---- assign blocks to analysis groups --------------------------------
+
+  block_group <- unname(
+    chromosome_groups[
+      as.character(block_summary$chromosome)
+    ]
+  )
+
   ## ---- connect block_family records to chromosomes ---------------------
 
   block_chr <- stats::setNames(
@@ -236,18 +268,27 @@ observed_richness <- function(block_data,
     group_levels,
     function(group_name) {
 
-      idx <- which(
+      family_idx <- which(
         family_group == group_name
       )
 
+      block_idx <- which(
+        block_group == group_name
+      )
+
       richness <- length(
-        unique(family_name[idx])
+        unique(family_name[family_idx])
+      )
+
+      block_bp <- sum(
+        block_summary$block_bp[block_idx]
       )
 
       data.frame(
         assembly = assembly,
         level = level_name,
         group = group_name,
+        block_bp = block_bp,
         richness = richness,
         stringsAsFactors = FALSE
       )

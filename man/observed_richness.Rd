@@ -12,7 +12,9 @@ observed_richness(
 }
 \arguments{
 \item{block_data}{A list returned by \code{\link[=build_block_data]{build_block_data()}}. It must contain
-\code{block_summary} and \code{block_family} components.}
+\code{block_summary} and \code{block_family} components. The \code{block_summary}
+component must contain \code{block_row}, \code{assembly}, \code{chromosome}, and
+\code{block_bp}.}
 
 \item{chromosome_groups}{Optional named character vector assigning
 chromosomes to analysis groups. Names must correspond to chromosome
@@ -41,6 +43,11 @@ Assembly identifier.
 Chromosome identifier or supplied chromosome-group label.
 }
 
+\item{\code{block_bp}}{
+Total number of base pairs represented by all genomic blocks in the
+analysis group.
+}
+
 \item{\code{richness}}{
 Number of distinct repeat families observed across all blocks in the
 analysis group.
@@ -62,6 +69,10 @@ Richness is defined as the number of distinct repeat families represented
 in the complete set of blocks belonging to an analysis group. When multiple
 chromosomes are combined into the same group, a repeat family occurring on
 more than one chromosome is counted only once.
+
+The total genomic length represented by each analysis group is also
+returned as \code{block_bp}, calculated by summing the lengths of all blocks in
+that group.
 
 Unlike \code{\link[=bootstrap_richness]{bootstrap_richness()}}, this function does not apply an
 inclusion-probability correction. It operates on the complete observed block
