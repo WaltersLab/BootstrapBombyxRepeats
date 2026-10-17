@@ -13,9 +13,13 @@
 #' \eqn{\alpha/2} and \eqn{1-\alpha/2} quantiles of the bootstrap replicate
 #' distribution.
 #'
-#' The observed point estimate may optionally be supplied using `observed`.
-#' The observed value is not inferred from the bootstrap distribution and is
-#' not replaced by the bootstrap mean or median.
+#' Observed point estimates may optionally be supplied as a data frame using
+#' `observed`. Observed values are matched to bootstrap summaries by
+#' `assembly`, `level`, and `group`. The column containing the observed
+#' statistic is specified by `observed_value`.
+#'
+#' The observed point estimate is not inferred from the bootstrap distribution
+#' and is not replaced by the bootstrap mean or median.
 #'
 #' @param bootstrap_data A data frame containing replicate-level bootstrap
 #'   estimates. It must contain the columns `assembly`, `level`, `group`, and
@@ -28,13 +32,18 @@
 #' @param conf Numeric scalar between 0 and 1 giving the confidence level.
 #'   Default is `0.95`.
 #'
-#' @param observed Optional numeric vector containing observed point estimates.
-#'   If more than one analysis group is present, the vector must be named using
-#'   the values in `bootstrap_data$group`. A single unnamed value is permitted
-#'   when only one group is present. If `NULL`, no observed-value column is
-#'   included in the result.
+#' @param observed Optional data frame containing observed point estimates.
+#'   It must contain the columns `assembly`, `level`, and `group`, together
+#'   with the numeric column specified by `observed_value`. Objects returned
+#'   by [observed_fraction()] and [observed_richness()] can be supplied
+#'   directly. If `NULL`, no observed-value column is included in the result.
 #'
-#' @return A data frame with one row per analysis group containing:
+#' @param observed_value Character string giving the name of the numeric column
+#'   in `observed` containing the observed point estimate. By default this is
+#'   the same column name supplied to `value`.
+#'
+#' @return A data frame with one row per combination of assembly, analysis
+#'   level, and analysis group containing:
 #'
 #'   \describe{
 #'   \item{`assembly`}{
@@ -78,7 +87,7 @@
 #'   }
 #'
 #'   \item{`observed`}{
-#'   Observed point estimate, when supplied using `observed`.
+#'   Observed point estimate when `observed` is supplied.
 #'   }
 #'   }
 #'
@@ -86,9 +95,10 @@
 bootstrap_ci <- function(bootstrap_data,
                          value,
                          conf = 0.95,
-                         observed = NULL) {
+                         observed = NULL,
+                         observed_value = value) {
 
-  ## ---- validation -------------------------------------------------------
+  ## ---- validation: bootstrap data ---------------------------------------
 
   if (!is.data.frame(bootstrap_data)) {
     stop("bootstrap_data must be a data frame.")
@@ -137,11 +147,13 @@ bootstrap_ci <- function(bootstrap_data,
     stop("conf must be a single numeric value between 0 and 1.")
   }
 
-  ## ---- identify groups --------------------------------------------------
+  ## ---- preserve analysis-group ordering ---------------------------------
 
   group_order <- unique(
     as.character(bootstrap_data$group)
   )
+
+  ## ---- identify bootstrap groups ----------------------------------------
 
   key <- interaction(
     as.character(bootstrap_data$assembly),
@@ -168,7 +180,10 @@ bootstrap_ci <- function(bootstrap_data,
 
       ci <- stats::quantile(
         x,
-        probs = c(alpha / 2, 1 - alpha / 2),
+        probs = c(
+          alpha / 2,
+          1 - alpha / 2
+        ),
         names = FALSE,
         type = 7
       )
@@ -206,47 +221,95 @@ bootstrap_ci <- function(bootstrap_data,
 
   if (!is.null(observed)) {
 
-    if (!is.numeric(observed)) {
-      stop("observed must be NULL or a numeric vector.")
+    if (!is.data.frame(observed)) {
+      stop("observed must be NULL or a data frame.")
     }
 
-    result_groups <- as.character(result$group)
+    observed_required <- c(
+      "assembly",
+      "level",
+      "group"
+    )
 
-    if (length(result_groups) == 1L &&
-        length(observed) == 1L &&
-        is.null(names(observed))) {
+    missing_observed_cols <- setdiff(
+      observed_required,
+      names(observed)
+    )
 
-      result$observed <- observed
-
-    } else {
-
-      if (is.null(names(observed))) {
-        stop(
-          "observed must be a named numeric vector when more than ",
-          "one analysis group is present."
-        )
-      }
-
-      if (anyDuplicated(names(observed))) {
-        stop("Names of observed values must be unique.")
-      }
-
-      missing_observed <- setdiff(
-        result_groups,
-        names(observed)
-      )
-
-      if (length(missing_observed) > 0L) {
-        stop(
-          "observed is missing values for groups: ",
-          paste(missing_observed, collapse = ", ")
-        )
-      }
-
-      result$observed <- unname(
-        observed[result_groups]
+    if (length(missing_observed_cols) > 0L) {
+      stop(
+        "observed is missing required columns: ",
+        paste(missing_observed_cols, collapse = ", ")
       )
     }
+
+    if (length(observed_value) != 1L ||
+        !is.character(observed_value) ||
+        !(observed_value %in% names(observed))) {
+      stop(
+        "observed_value must be the name of a column in observed."
+      )
+    }
+
+    if (!is.numeric(observed[[observed_value]])) {
+      stop(
+        "The column specified by observed_value must be numeric."
+      )
+    }
+
+    if (anyNA(observed[[observed_value]])) {
+      stop("Observed estimates may not contain missing values.")
+    }
+
+    ## Construct matching keys from assembly + level + group
+
+    result_key <- interaction(
+      as.character(result$assembly),
+      as.character(result$level),
+      as.character(result$group),
+      drop = TRUE,
+      lex.order = TRUE
+    )
+
+    observed_key <- interaction(
+      as.character(observed$assembly),
+      as.character(observed$level),
+      as.character(observed$group),
+      drop = TRUE,
+      lex.order = TRUE
+    )
+
+    ## Each observed analysis group must be unique
+
+    if (anyDuplicated(as.character(observed_key))) {
+      stop(
+        "observed must contain only one row for each combination of ",
+        "assembly, level, and group."
+      )
+    }
+
+    observed_match <- match(
+      as.character(result_key),
+      as.character(observed_key)
+    )
+
+    if (anyNA(observed_match)) {
+
+      missing_groups <- paste(
+        result$assembly[is.na(observed_match)],
+        result$level[is.na(observed_match)],
+        result$group[is.na(observed_match)],
+        sep = "/"
+      )
+
+      stop(
+        "observed is missing matching values for: ",
+        paste(missing_groups, collapse = ", ")
+      )
+    }
+
+    result$observed <-
+      observed[[observed_value]][observed_match]
   }
 
   ## ---- restore analysis-group ordering ---------------------------------
@@ -257,7 +320,11 @@ bootstrap_ci <- function(bootstrap_data,
   )
 
   result <- result[
-    order(result$group),
+    order(
+      result$assembly,
+      result$level,
+      result$group
+    ),
     ,
     drop = FALSE
   ]

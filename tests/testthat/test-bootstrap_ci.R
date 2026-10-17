@@ -87,13 +87,16 @@ test_that("bootstrap_ci summarizes analysis groups independently", {
 })
 
 
-test_that("bootstrap_ci attaches named observed values correctly", {
+test_that("bootstrap_ci attaches observed values from a data frame correctly", {
 
   x <- make_ci_test_data()
 
-  observed <- c(
-    Chr1 = 2.25,
-    Chr2 = 27.5
+  observed <- data.frame(
+    assembly = c("test_assembly", "test_assembly"),
+    level = c("chromosome", "chromosome"),
+    group = c("Chr1", "Chr2"),
+    estimate = c(2.25, 27.5),
+    stringsAsFactors = FALSE
   )
 
   out <- bootstrap_ci(
@@ -119,7 +122,7 @@ test_that("bootstrap_ci attaches named observed values correctly", {
 
 
 
-test_that("bootstrap_ci accepts one unnamed observed value for one group", {
+test_that("bootstrap_ci accepts an observed data frame for a single group", {
 
   x <- make_ci_test_data()
 
@@ -129,13 +132,24 @@ test_that("bootstrap_ci accepts one unnamed observed value for one group", {
     drop = FALSE
   ]
 
+  observed <- data.frame(
+    assembly = "test_assembly",
+    level = "chromosome",
+    group = "Chr1",
+    estimate = 2.25,
+    stringsAsFactors = FALSE
+  )
+
   out <- bootstrap_ci(
     x,
     value = "estimate",
-    observed = 2.25
+    observed = observed
   )
 
-  expect_equal(out$observed, 2.25)
+  expect_equal(
+    out$observed,
+    2.25
+  )
 })
 
 
@@ -263,7 +277,7 @@ test_that("bootstrap_ci rejects missing bootstrap estimates", {
 })
 
 
-test_that("bootstrap_ci requires named observed values for multiple groups", {
+test_that("bootstrap_ci requires observed to be a data frame", {
 
   x <- make_ci_test_data()
 
@@ -273,16 +287,20 @@ test_that("bootstrap_ci requires named observed values for multiple groups", {
       value = "estimate",
       observed = c(2.25, 27.5)
     ),
-    "named numeric vector"
+    "NULL or a data frame"
   )
 })
 
-test_that("bootstrap_ci rejects incomplete observed values", {
+test_that("bootstrap_ci rejects observed data missing analysis groups", {
 
   x <- make_ci_test_data()
 
-  observed <- c(
-    Chr1 = 2.25
+  observed <- data.frame(
+    assembly = "test_assembly",
+    level = "chromosome",
+    group = "Chr1",
+    estimate = 2.25,
+    stringsAsFactors = FALSE
   )
 
   expect_error(
@@ -291,18 +309,37 @@ test_that("bootstrap_ci rejects incomplete observed values", {
       value = "estimate",
       observed = observed
     ),
-    "missing values for groups"
+    "missing matching values"
   )
 })
 
-test_that("bootstrap_ci rejects duplicate observed names", {
+
+test_that("bootstrap_ci rejects duplicate observed analysis groups", {
 
   x <- make_ci_test_data()
 
-  observed <- c(
-    Chr1 = 2.25,
-    Chr1 = 2.50,
-    Chr2 = 27.5
+  observed <- data.frame(
+    assembly = c(
+      "test_assembly",
+      "test_assembly",
+      "test_assembly"
+    ),
+    level = c(
+      "chromosome",
+      "chromosome",
+      "chromosome"
+    ),
+    group = c(
+      "Chr1",
+      "Chr1",
+      "Chr2"
+    ),
+    estimate = c(
+      2.25,
+      2.50,
+      27.5
+    ),
+    stringsAsFactors = FALSE
   )
 
   expect_error(
@@ -311,9 +348,11 @@ test_that("bootstrap_ci rejects duplicate observed names", {
       value = "estimate",
       observed = observed
     ),
-    "must be unique"
+    "only one row for each combination"
   )
 })
+
+
 
 test_that("bootstrap_ci keeps assemblies separate", {
 
@@ -339,3 +378,135 @@ test_that("bootstrap_ci keeps assemblies separate", {
     )
   )
 })
+
+
+
+
+test_that("bootstrap_ci can use a different observed statistic column", {
+
+  x <- make_ci_test_data()
+
+  observed <- data.frame(
+    assembly = c("test_assembly", "test_assembly"),
+    level = c("chromosome", "chromosome"),
+    group = c("Chr1", "Chr2"),
+    richness = c(2.25, 27.5),
+    stringsAsFactors = FALSE
+  )
+
+  out <- bootstrap_ci(
+    x,
+    value = "estimate",
+    observed = observed,
+    observed_value = "richness"
+  )
+
+  expect_equal(
+    out$observed[
+      out$group == "Chr1"
+    ],
+    2.25
+  )
+
+  expect_equal(
+    out$observed[
+      out$group == "Chr2"
+    ],
+    27.5
+  )
+})
+
+
+test_that("bootstrap_ci matches observed values by assembly level and group", {
+
+  x <- make_ci_test_data()
+
+  y <- x
+  y$assembly <- "other_assembly"
+  y$estimate <- y$estimate * 10
+
+  z <- rbind(x, y)
+
+  observed <- data.frame(
+    assembly = c(
+      "test_assembly",
+      "test_assembly",
+      "other_assembly",
+      "other_assembly"
+    ),
+    level = rep("chromosome", 4),
+    group = c(
+      "Chr1",
+      "Chr2",
+      "Chr1",
+      "Chr2"
+    ),
+    estimate = c(
+      2.25,
+      27.5,
+      22.5,
+      275
+    ),
+    stringsAsFactors = FALSE
+  )
+
+  out <- bootstrap_ci(
+    z,
+    value = "estimate",
+    observed = observed
+  )
+
+  expect_equal(
+    out$observed[
+      out$assembly == "test_assembly" &
+        out$group == "Chr1"
+    ],
+    2.25
+  )
+
+  expect_equal(
+    out$observed[
+      out$assembly == "other_assembly" &
+        out$group == "Chr1"
+    ],
+    22.5
+  )
+})
+
+
+test_that("bootstrap_ci rejects invalid observed statistic columns", {
+
+  x <- make_ci_test_data()
+
+  observed <- data.frame(
+    assembly = c("test_assembly", "test_assembly"),
+    level = c("chromosome", "chromosome"),
+    group = c("Chr1", "Chr2"),
+    estimate = c(2.25, 27.5),
+    stringsAsFactors = FALSE
+  )
+
+  expect_error(
+    bootstrap_ci(
+      x,
+      value = "estimate",
+      observed = observed,
+      observed_value = "not_a_column"
+    ),
+    "name of a column in observed"
+  )
+
+  observed$bad <- c("a", "b")
+
+  expect_error(
+    bootstrap_ci(
+      x,
+      value = "estimate",
+      observed = observed,
+      observed_value = "bad"
+    ),
+    "must be numeric"
+  )
+})
+
+

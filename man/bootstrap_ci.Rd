@@ -4,7 +4,13 @@
 \alias{bootstrap_ci}
 \title{Summarize bootstrap distributions and calculate confidence intervals}
 \usage{
-bootstrap_ci(bootstrap_data, value, conf = 0.95, observed = NULL)
+bootstrap_ci(
+  bootstrap_data,
+  value,
+  conf = 0.95,
+  observed = NULL,
+  observed_value = value
+)
 }
 \arguments{
 \item{bootstrap_data}{A data frame containing replicate-level bootstrap
@@ -18,14 +24,19 @@ estimate column to summarize, such as \code{"repeat_fraction"} or
 \item{conf}{Numeric scalar between 0 and 1 giving the confidence level.
 Default is \code{0.95}.}
 
-\item{observed}{Optional numeric vector containing observed point estimates.
-If more than one analysis group is present, the vector must be named using
-the values in \code{bootstrap_data$group}. A single unnamed value is permitted
-when only one group is present. If \code{NULL}, no observed-value column is
-included in the result.}
+\item{observed}{Optional data frame containing observed point estimates.
+It must contain the columns \code{assembly}, \code{level}, and \code{group}, together
+with the numeric column specified by \code{observed_value}. Objects returned
+by \code{\link[=observed_fraction]{observed_fraction()}} and \code{\link[=observed_richness]{observed_richness()}} can be supplied
+directly. If \code{NULL}, no observed-value column is included in the result.}
+
+\item{observed_value}{Character string giving the name of the numeric column
+in \code{observed} containing the observed point estimate. By default this is
+the same column name supplied to \code{value}.}
 }
 \value{
-A data frame with one row per analysis group containing:
+A data frame with one row per combination of assembly, analysis
+level, and analysis group containing:
 
 \describe{
 \item{\code{assembly}}{
@@ -69,7 +80,7 @@ Upper percentile confidence limit.
 }
 
 \item{\code{observed}}{
-Observed point estimate, when supplied using \code{observed}.
+Observed point estimate when \code{observed} is supplied.
 }
 }
 }
@@ -88,7 +99,11 @@ confidence level \eqn{1-\alpha}, the lower and upper limits are the
 \eqn{\alpha/2} and \eqn{1-\alpha/2} quantiles of the bootstrap replicate
 distribution.
 
-The observed point estimate may optionally be supplied using \code{observed}.
-The observed value is not inferred from the bootstrap distribution and is
-not replaced by the bootstrap mean or median.
+Observed point estimates may optionally be supplied as a data frame using
+\code{observed}. Observed values are matched to bootstrap summaries by
+\code{assembly}, \code{level}, and \code{group}. The column containing the observed
+statistic is specified by \code{observed_value}.
+
+The observed point estimate is not inferred from the bootstrap distribution
+and is not replaced by the bootstrap mean or median.
 }
