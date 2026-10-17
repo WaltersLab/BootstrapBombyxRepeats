@@ -198,6 +198,50 @@ kbl(moriBlocks$observed) |>
   scroll_box(width = "100%", height = "400px")
 ```
 
+
+## Observed functions 
+And we've added a small function to get these observed values directly for repeat fraction, by chromosome or other groupings of chromosome.
+
+### For Fractions
+```{r}
+
+moriFracObs <- observed_fraction(block_data = moriBlocks)
+
+morizwa <- c("Z", rep("A", 27), "W")
+names(morizwa) <- names(moriChrLengths)
+morizwa
+
+
+moriFracObsZWA <- observed_fraction(block_data = moriBlocks,
+                                 chromosome_groups = morizwa)
+
+```
+
+```{r}
+kbl(moriFracObs) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+
+kbl(moriFracObsZWA) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%")
+```
+
+### For Richness
+
+```{r}
+
+moriRichObs <- observed_richness(block_data = moriBlocks)
+
+
+moriRichObsZWA <- observed_richness(block_data = moriBlocks,
+                                 chromosome_groups = morizwa)
+
+```
+
+
 ### Block Summary
 
 Just to demonstrate what the `block_summary` table looks like.
@@ -338,5 +382,199 @@ ggplot(
   ) +
   scale_fill_manual (values = Repeat_colors) +
   facet_wrap(~zwa) + theme_bw()
+```
+
+# Bootstrapping
+
+We can use the dedicated boostrapping function to do resampling of the genomic blocks for each chromosome. The `blocks` structure means each chromosome has **N** blocks, each of the roughly the same target window size (e.g. 100 Kbp). For each bootstrap, we resample with replacement each chromosome for **N** blocks, effectively recreating a genome's worth of data in each round of sampling.
+
+```{r}
+moriBoot <- bootstrap_block_draws(
+  moriBlocks,
+  n_boot = 10,  # use 10 so example tables are small
+  seed = 1234
+)
+
+mandBoot <- bootstrap_block_draws(
+  mandBlocks,
+  n_boot = 1000,
+  seed = 5678
+)
+```
+
+
+## Repeat Fractions
+Once we have the draws of sampled windows, we can use these to generate values per chromosome, or groupings of chromosomes, or instance `ZWA`.
+
+### Chromosomes
+```{r}
+moriFrac <- bootstrap_fraction(block_data = moriBlocks, bootstrap_draws = moriBoot)
+
+kbl(moriFrac) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+
+
+```
+
+
+### ZWA
+Using chromosome groupings. 
+```{r}
+
+
+moriFracZWA <- bootstrap_fraction(block_data = moriBlocks, 
+                                  bootstrap_draws = moriBoot,
+                                  chromosome_groups = morizwa)
+
+kbl(moriFracZWA) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+```
+
+## Repeat Richness
+
+We can do the same thing for richness, generating values for bootstrapped replicates of richness by chromosome, or groupings of chromosomes.  In this case, we use the Horvitz-Thompson correction for unequal probability sampling. 
+
+### Chromosomes
+
+```{r}
+moriRich <- bootstrap_richness(block_data = moriBlocks, bootstrap_draws = moriBoot)
+
+kbl(moriRich) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+
+
+```
+
+### ZWA
+
+```{r}
+moriRichZWA <- bootstrap_richness(block_data = moriBlocks, 
+                                  bootstrap_draws = moriBoot,
+                                  chromosome_groups = morizwa)
+
+kbl(moriRichZWA) |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+```
+
+## Confidence intervals
+
+With the bootstrapped samples calculated, we can use these values to generate CIs .
+
+### Repeat Fraction
+
+```{r}
+# Bump up larger number of samples
+moriBoot <- bootstrap_block_draws(
+  moriBlocks,
+  n_boot = 1000, # from 10 to 1000, so the numbers mean something
+  seed = 1234
+)
+moriFrac <- bootstrap_fraction(block_data = moriBlocks, 
+                               bootstrap_draws = moriBoot)
+
+# Create vector of observed values for combining with CIs
+# moriFracObsVec <- stats::setNames(
+#   moriFracObs$repeat_fraction,
+#   as.character(moriFracObs$group)
+# )
+
+# Use function for generating CI from bootstrapped samples
+# and pair it with observed values.
+moriFracCI <- bootstrap_ci(bootstrap_data = moriFrac, 
+                           value = "repeat_fraction",
+                           observed = moriFracObs)
+
+head(moriFracCI)
+
+```
+And we can plot these values with error bars for CIs
+
+```{r}
+ggplot(data = moriFracCI, aes(x = group, y = observed)) +
+  geom_bar( stat = "identity", fill = "skyblue") +
+  geom_linerange( aes(x=group, ymin=ci_lower, ymax=ci_upper)) +
+  theme_light() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+```
+
+
+ Let's do the same thing for the ZWA partitions
+```{r}
+moriFracZWA <- bootstrap_fraction(block_data = moriBlocks, 
+                                  bootstrap_draws = moriBoot,
+                                  chromosome_groups = morizwa)
+
+# Create vector of observed values for combining with CIs
+# moriFracObsVecZWA <- stats::setNames(
+#   moriFracObsZWA$repeat_fraction,
+#   as.character(moriFracObsZWA$group)
+# )
+
+# Use function for generating CI from bootstrapped samples
+# and pair it with observed values.
+moriFracZWACI <- bootstrap_ci(bootstrap_data = moriFracZWA, 
+                           value = "repeat_fraction",
+                           observed = moriFracObsZWA)
+```
+
+And we can plot these values with errorbars for CIs
+
+```{r}
+ggplot(data = moriFracZWACI, aes(x = group, y = observed)) +
+  geom_bar( stat = "identity", fill = "skyblue") +
+  geom_linerange( aes(x=group, ymin=ci_lower, ymax=ci_upper)) +
+  theme_light() 
+```
+
+
+### Repeat Richness
+
+
+```{r}
+
+moriRich <- bootstrap_richness(block_data = moriBlocks, 
+                               bootstrap_draws = moriBoot)
+
+
+# Use function for generating CI from bootstrapped samples
+# and pair it with observed values.
+moriRichCI <- bootstrap_ci(bootstrap_data = moriRich, 
+                           value = "richness_corrected",
+                           observed = moriRichObs,
+                           observed_value = "richness")
+
+head(moriRichCI)
+
+```
+
+
+
+```{r}
+moriRichObs<- moriRichObs |>
+  dplyr::mutate(
+    zwa = dplyr::case_when(
+      group == "ChrW" ~ "W",
+      group == "Chr1" ~ "Z",
+      TRUE ~ "A"
+    ),
+    zwa = factor(zwa, levels = c("A", "Z", "W"))
+  )
+
+
+zwacols <- c("green4","blue", "red")
+
+ggplot(data = moriRichObs, aes(x = repeat_bp/1e6, y = richness, col = zwa)) +
+  geom_point() + scale_color_manual (values = zwacols) +
+    geom_linerange( aes(x=repeat_bp/1e6, ymin=moriRichCI$ci_lower, ymax=moriRichCI$ci_upper)) +
+  theme_light() 
+
 ```
 
