@@ -14,9 +14,9 @@
 #' chromosomes are combined into the same group, a repeat family occurring on
 #' more than one chromosome is counted only once.
 #'
-#' The total genomic length represented by each analysis group is also
-#' returned as `block_bp`, calculated by summing the lengths of all blocks in
-#' that group.
+#' The total genomic length represented by each analysis group is returned as
+#' `block_bp`, and the total number of base pairs annotated as repetitive is
+#' returned as `repeat_bp`.
 #'
 #' Unlike [bootstrap_richness()], this function does not apply an
 #' inclusion-probability correction. It operates on the complete observed block
@@ -27,8 +27,8 @@
 #'
 #' @param block_data A list returned by [build_block_data()]. It must contain
 #'   `block_summary` and `block_family` components. The `block_summary`
-#'   component must contain `block_row`, `assembly`, `chromosome`, and
-#'   `block_bp`.
+#'   component must contain `block_row`, `assembly`, `chromosome`, `block_bp`,
+#'   and `repeat_bp`.
 #'
 #' @param chromosome_groups Optional named character vector assigning
 #'   chromosomes to analysis groups. Names must correspond to chromosome
@@ -61,6 +61,11 @@
 #'   analysis group.
 #'   }
 #'
+#'   \item{`repeat_bp`}{
+#'   Total number of repetitive base pairs across all genomic blocks in the
+#'   analysis group.
+#'   }
+#'
 #'   \item{`richness`}{
 #'   Number of distinct repeat families observed across all blocks in the
 #'   analysis group.
@@ -90,7 +95,8 @@ observed_richness <- function(block_data,
     "block_row",
     "assembly",
     "chromosome",
-    "block_bp"
+    "block_bp",
+    "repeat_bp"
   )
 
   missing_summary <- setdiff(
@@ -129,12 +135,24 @@ observed_richness <- function(block_data,
     stop("block_summary$block_bp must be numeric.")
   }
 
+  if (!is.numeric(block_summary$repeat_bp)) {
+    stop("block_summary$repeat_bp must be numeric.")
+  }
+
   if (anyNA(block_summary$block_bp)) {
     stop("block_summary$block_bp may not contain missing values.")
   }
 
+  if (anyNA(block_summary$repeat_bp)) {
+    stop("block_summary$repeat_bp may not contain missing values.")
+  }
+
   if (any(block_summary$block_bp <= 0)) {
     stop("block_summary$block_bp must contain positive values.")
+  }
+
+  if (any(block_summary$repeat_bp < 0)) {
+    stop("block_summary$repeat_bp may not contain negative values.")
   }
 
   ## ---- validate assembly ------------------------------------------------
@@ -284,11 +302,16 @@ observed_richness <- function(block_data,
         block_summary$block_bp[block_idx]
       )
 
+      repeat_bp <- sum(
+        block_summary$repeat_bp[block_idx]
+      )
+
       data.frame(
         assembly = assembly,
         level = level_name,
         group = group_name,
         block_bp = block_bp,
+        repeat_bp = repeat_bp,
         richness = richness,
         stringsAsFactors = FALSE
       )

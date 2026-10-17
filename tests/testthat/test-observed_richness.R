@@ -10,6 +10,10 @@ make_observed_richness_test_data <- function() {
     block_bp = c(
       100L, 100L,   # Chr1 total = 200
       100L, 200L    # Chr2 total = 300
+    ),
+    repeat_bp = c(
+      20L, 60L,     # Chr1 total repeat_bp = 80
+      10L, 100L     # Chr2 total repeat_bp = 110
     )
   )
 
@@ -24,9 +28,9 @@ make_observed_richness_test_data <- function() {
   ##   block 22: C
   ##
   ## Therefore:
-  ##   Chr1 richness = 2 (A, B); block_bp = 200
-  ##   Chr2 richness = 2 (A, C); block_bp = 300
-  ##   Combined richness = 3 (A, B, C); block_bp = 500
+  ##   Chr1 richness = 2; block_bp = 200; repeat_bp = 80
+  ##   Chr2 richness = 2; block_bp = 300; repeat_bp = 110
+  ##   Combined richness = 3; block_bp = 500; repeat_bp = 190
 
   block_family <- data.frame(
     block_row = c(
@@ -60,6 +64,7 @@ test_that("observed_richness returns chromosome-level richness by default", {
       "level",
       "group",
       "block_bp",
+      "repeat_bp",
       "richness"
     )
   )
@@ -75,16 +80,24 @@ test_that("observed_richness returns chromosome-level richness by default", {
 
   expect_equal(nrow(out), 2L)
 
-  ## Chr1 contains blocks of 100 + 100 bp
   expect_equal(
     out$block_bp[out$group == "Chr1"],
     200
   )
 
-  ## Chr2 contains blocks of 100 + 200 bp
   expect_equal(
     out$block_bp[out$group == "Chr2"],
     300
+  )
+
+  expect_equal(
+    out$repeat_bp[out$group == "Chr1"],
+    80
+  )
+
+  expect_equal(
+    out$repeat_bp[out$group == "Chr2"],
+    110
   )
 
   expect_equal(
@@ -124,11 +137,16 @@ test_that("observed_richness counts shared families once within chromosome group
     "A"
   )
 
-  ## Total length is the sum of all blocks:
-  ## 100 + 100 + 100 + 200 = 500
+  ## Total genomic length
   expect_equal(
     out$block_bp,
     500
+  )
+
+  ## Total repetitive bases
+  expect_equal(
+    out$repeat_bp,
+    190
   )
 
   ## Families across both chromosomes are A, B, C.
@@ -335,6 +353,54 @@ test_that("observed_richness rejects missing or nonpositive block_bp", {
 })
 
 
+
+test_that("observed_richness requires repeat_bp in block_summary", {
+
+  x <- make_observed_richness_test_data()
+
+  x$block_summary$repeat_bp <- NULL
+
+  expect_error(
+    observed_richness(x),
+    "missing required columns"
+  )
+})
+
+test_that("observed_richness rejects nonnumeric repeat_bp", {
+
+  x <- make_observed_richness_test_data()
+
+  x$block_summary$repeat_bp <- as.character(
+    x$block_summary$repeat_bp
+  )
+
+  expect_error(
+    observed_richness(x),
+    "must be numeric"
+  )
+})
+
+
+test_that("observed_richness rejects missing or negative repeat_bp", {
+
+  x <- make_observed_richness_test_data()
+
+  x$block_summary$repeat_bp[1] <- NA_real_
+
+  expect_error(
+    observed_richness(x),
+    "may not contain missing"
+  )
+
+  x <- make_observed_richness_test_data()
+
+  x$block_summary$repeat_bp[1] <- -1
+
+  expect_error(
+    observed_richness(x),
+    "may not contain negative"
+  )
+})
 
 
 
