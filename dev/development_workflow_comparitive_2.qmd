@@ -697,3 +697,142 @@ ggplot(data = comboRichObs, aes(x = repeat_bp/1e6, y = richness, col = zwa)) +
   theme_bw() 
 ```
 
+# Shared repeat content
+
+## Observed similarity metrics
+
+
+```{r}
+sharedObs <- observed_shared(moriBlocks, mandBlocks)
+
+
+kbl(sharedObs, caption = "Observed shared repeats") |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%", height = "400px")
+```
+
+
+```{r}
+
+zwacols <- c("green4","blue", "red")
+plot(sharedObs$bray_curtis_similarity ~ sharedObs$jaccard,
+     col = zwacols[c(2,rep(1,25),3)], pch = 19)
+legend("topleft", col = zwacols, pch = 19, legend = c("A", "Z", "W"))
+```
+
+
+## Bootstrap similarity metrics
+
+```{r}
+sharedBoot <- bootstrap_shared( block_data_1 = moriBlocks, 
+                                block_data_2 = mandBlocks,
+                                bootstrap_draws_1 = moriBoot,
+                                bootstrap_draws_2 = mandBoot)
+
+
+head(sharedBoot)
+
+kbl(head(sharedBoot), caption = "Bootstrapped similarity stats") |>  
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                fixed_thead = T) |>
+  scroll_box(width = "100%")
+
+```
+
+
+```{r}
+
+ggplot(sharedBoot, aes(x = chromosome, y = jaccard_corrected)) +
+  geom_violin(fill = "magenta") +
+  geom_point(data = sharedObs, aes(x = chromosome, y = jaccard)) +
+  ylab("Jaccard Similarity") + 
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+
+ggplot(sharedBoot, aes(x = chromosome, y = shared_corrected)) +
+  geom_violin(fill = "gold") +
+  geom_point(data = sharedObs, aes(x = chromosome, y = shared)) +
+  ylab("Shared Repeats") + 
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+
+
+ggplot(sharedBoot, aes(x = chromosome, y = bray_curtis_similarity)) +
+  geom_violin(fill = "green3") +
+  geom_point(data = sharedObs, aes(x = chromosome, y = bray_curtis_similarity)) +
+  ylab("Bray-Curtis Similarity") + 
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+```
+
+Bray Curtis shows a consistent bias in the bootstraps (slightly less than W) for all chromosomes. This appears to be an issue with sampling.
+```{r}
+bc_diag <- aggregate(
+  bray_curtis_similarity ~ chromosome,
+  data = sharedBoot,
+  FUN = mean
+)
+
+names(bc_diag)[2] <- "bootstrap_mean"
+
+bc_diag <- merge(
+  bc_diag,
+  sharedObs[, c("chromosome", "bray_curtis_similarity")],
+  by = "chromosome"
+)
+
+bc_diag$bias <- 
+  bc_diag$bootstrap_mean -
+  bc_diag$bray_curtis_similarity
+
+bc_diag
+```
+
+Get 95% CIs
+```{r}
+
+
+jaccard_ci <- sharedBoot |>
+  dplyr::group_by(chromosome) |>
+  dplyr::summarise(
+    n_boot = dplyr::n(),
+    bootstrap_mean = mean(jaccard_corrected),
+    bootstrap_median = median(jaccard_corrected),
+    bootstrap_sd = sd(jaccard_corrected),
+    ci_lower = quantile(jaccard_corrected, 0.025),
+    ci_upper = quantile(jaccard_corrected, 0.975),
+    .groups = "drop"
+  )
+
+
+ggplot(data = sharedObs, aes(x = chromosome, y = jaccard) ) +
+  geom_point() +
+  geom_linerange(aes(x = chromosome,
+                     ymin=jaccard_ci$ci_lower, 
+                     ymax=jaccard_ci$ci_upper)) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+```
+
+We can get the 95% CI for the difference between the W and the median homosome values.
+```{r}
+W_contrast <- sharedBoot |>
+  dplyr::group_by(replicate) |>
+  dplyr::summarise(
+    W = jaccard_corrected[chromosome == "ChrW"],
+    nonW_median = median(
+      jaccard_corrected[chromosome != "ChrW"]
+    ),
+    difference = W - nonW_median,
+    .groups = "drop"
+  )
+
+quantile(
+  W_contrast$difference,
+  c(0.025, 0.975)
+)
+```
+
+
+So the W has a Jaccard similarity approximately 0.25 lower than the median of the other chromosomes (95% bootstrap CI ...).
