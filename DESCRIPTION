@@ -14,6 +14,7 @@ Imports:
     GenomeInfoDb,
     GenomicRanges,
     IRanges,
+    rlang,
     S4Vectors,
     XVector
 Suggests: 

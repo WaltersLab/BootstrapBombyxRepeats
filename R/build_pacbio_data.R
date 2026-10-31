@@ -79,6 +79,8 @@
 #'   }
 #' }
 #'
+#' @importFrom rlang .data
+#'
 #' @export
 build_pacbio_data <- function(
     inventory,
@@ -364,17 +366,17 @@ build_pacbio_data <- function(
 
   inventory_summary <- inventory_std |>
     dplyr::group_by(
-      taxon,
-      chromosome
+      .data$taxon,
+      .data$chromosome
     ) |>
     dplyr::summarise(
       n_reads = dplyr::n(),
-      total_bp = sum(read_length),
+      total_bp = sum(.data$read_length),
       .groups = "drop"
     )
 
   repeat_positive <- incidence_final |>
-    dplyr::distinct(read_row) |>
+    dplyr::distinct(.data$read_row) |>
     dplyr::left_join(
       inventory_std[
         ,
@@ -387,8 +389,8 @@ build_pacbio_data <- function(
       by = "read_row"
     ) |>
     dplyr::group_by(
-      taxon,
-      chromosome
+      .data$taxon,
+      .data$chromosome
     ) |>
     dplyr::summarise(
       n_repeat_positive_reads = dplyr::n(),
@@ -408,12 +410,12 @@ build_pacbio_data <- function(
       by = "read_row"
     ) |>
     dplyr::group_by(
-      taxon,
-      chromosome
+      .data$taxon,
+      .data$chromosome
     ) |>
     dplyr::summarise(
       n_families = dplyr::n_distinct(
-        repeat_family
+        .data$repeat_family
       ),
       .groups = "drop"
     )
